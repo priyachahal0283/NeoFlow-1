@@ -1,7 +1,8 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: 'http://localhost:5001/api', // Backend URL
+    baseURL: 'http://backend:5001/api', // Backend URL
+    // changed for docker earlier localhost x
 });
 
 // Interceptor to add token to headers
