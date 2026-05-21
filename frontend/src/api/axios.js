@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: 'http://backend:5001/api', // Backend URL
+    baseURL: 'https://neoflow-1.onrender.com/', // Backend URL
     // changed for docker earlier localhost x
 });
 
