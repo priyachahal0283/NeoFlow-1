@@ -6,13 +6,16 @@ const userSchema = new mongoose.Schema(
         name: {
             type: String,
             required: [true, 'Please add a name'],
+            trim: true,
         },
         email: {
             type: String,
             required: [true, 'Please add an email'],
             unique: true,
+            trim: true,
+            lowercase: true,
             match: [
-                /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+                /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
                 'Please add a valid email',
             ],
         },
@@ -34,13 +37,53 @@ const userSchema = new mongoose.Schema(
             type: String,
             default: '',
         },
+        emailVerified: {
+            type: Boolean,
+            default: false,
+        },
+        emailVerificationOTPHash: {
+            type: String,
+            select: false,
+            default: null,
+        },
+        emailVerificationOTPExpires: {
+            type: Date,
+            select: false,
+            default: null,
+        },
+        emailVerificationAttempts: {
+            type: Number,
+            default: 0,
+        },
+        emailVerificationLastSentAt: {
+            type: Date,
+            default: null,
+        },
+        resetPasswordOTPHash: {
+            type: String,
+            select: false,
+            default: null,
+        },
+        resetPasswordOTPExpires: {
+            type: Date,
+            select: false,
+            default: null,
+        },
+        resetPasswordAttempts: {
+            type: Number,
+            default: 0,
+        },
+        resetPasswordLastSentAt: {
+            type: Date,
+            default: null,
+        },
     },
     {
         timestamps: true,
     }
 );
 
-// Encrypt password using bcrypt
+// Encrypt password using bcrypt before save
 userSchema.pre('save', async function () {
     if (!this.isModified('password')) {
         return;

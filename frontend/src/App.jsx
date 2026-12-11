@@ -1,5 +1,4 @@
-// App.jsx - Main application component with all routes
-
+// App.jsx - Main application router configuration
 
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
@@ -11,6 +10,9 @@ const LandingPage = lazy(() => import('./pages/LandingPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const SignupPage = lazy(() => import('./pages/SignupPage'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
 function App() {
@@ -21,7 +23,7 @@ function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
 
-            {/* Dashboard Parent Route */}
+            {/* Dashboard Protected Route */}
             <Route
               path="/dashboard"
               element={
@@ -30,7 +32,6 @@ function App() {
                 </ProtectedRoute>
               }
             >
-              {/* Nested Dashboard Routes */}
               <Route index element={<WorkspaceWrapper />} />
               <Route path="projects" element={<ProjectsListWrapper />} />
               <Route path="projects/:projectId" element={<ProjectWrapper />} />
@@ -38,9 +39,14 @@ function App() {
               <Route path="calendar" element={<CalendarWrapper />} />
             </Route>
 
+            {/* Authentication & Verification Routes */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
 
+            {/* Profile Route */}
             <Route
               path="/profile"
               element={
@@ -56,10 +62,7 @@ function App() {
   );
 }
 
-// These wrappers will be handled by Outlet in DashboardPage, 
-// but we define them here to keep App.jsx clean.
-// In reality, DashboardPage will handle the logic, 
-// so we just need the structure in App.jsx.
+// Wrappers handled by Outlet in DashboardPage
 function WorkspaceWrapper() { return null; }
 function ProjectsListWrapper() { return null; }
 function ProjectWrapper() { return null; }

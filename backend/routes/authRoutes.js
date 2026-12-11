@@ -2,8 +2,23 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
-const { registerUser, loginUser, getUserProfile, updateUserProfile } = require('../controllers/authController');
+const {
+    registerUser,
+    verifyEmail,
+    resendVerificationOTP,
+    loginUser,
+    forgotPassword,
+    resetPassword,
+    getUserProfile,
+    updateUserProfile,
+} = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
+const {
+    authLimiter,
+    otpVerificationLimiter,
+    otpResendLimiter,
+    passwordResetLimiter,
+} = require('../middleware/rateLimiter');
 
 // Multer Storage Configuration
 const storage = multer.diskStorage({
@@ -33,8 +48,17 @@ const upload = multer({
     },
 });
 
-router.post('/register', registerUser);
-router.post('/login', loginUser);
+// Authentication & Email Verification Routes
+router.post('/register', authLimiter, registerUser);
+router.post('/verify-email', otpVerificationLimiter, verifyEmail);
+router.post('/resend-otp', otpResendLimiter, resendVerificationOTP);
+router.post('/login', authLimiter, loginUser);
+
+// Password Recovery Routes
+router.post('/forgot-password', passwordResetLimiter, forgotPassword);
+router.post('/reset-password', passwordResetLimiter, resetPassword);
+
+// Protected Profile Routes
 router.route('/profile')
     .get(protect, getUserProfile)
     .put(protect, upload.single('profilePicture'), updateUserProfile);

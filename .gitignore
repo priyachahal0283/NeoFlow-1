@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build and cache
+dist/
+dist-ssr/
+.vite/
+
+# Uploaded files
+backend/uploads/
+
+# System files
+.DS_Store
+
+# Logs
+*.log
+log

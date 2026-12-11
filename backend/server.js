@@ -5,7 +5,7 @@ const connectDB = require('./config/db');
 const { errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 // Connect to Database
 connectDB();
@@ -41,8 +41,21 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5001;
 
-app.listen(PORT, () => {
+const { isEmailConfigured, verifyTransporter } = require('./utils/emailService');
+
+app.listen(PORT, async () => {
     console.log(`Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+    if (!isEmailConfigured()) {
+        console.log('[NeoFlow] SMTP email credentials are not configured in .env.');
+        console.log('[NeoFlow] To enable real verification emails, configure SMTP_USER and SMTP_PASS (see .env.example).');
+    } else {
+        const smtpStatus = await verifyTransporter();
+        if (smtpStatus.verified) {
+            console.log(`[NeoFlow] SMTP verified successfully (${smtpStatus.host}:${smtpStatus.port}). Ready to deliver emails.`);
+        } else {
+            console.warn(`[NeoFlow Warning] SMTP verification failed: ${smtpStatus.error}`);
+        }
+    }
 });
 
 // Force nodemon restart
