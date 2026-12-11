@@ -1,127 +1,59 @@
 const path = require('path');
 const dotenv = require('dotenv');
-const nodemailer = require('nodemailer');
-
-// Ensure environment variables are loaded
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
-/**
- * Check if SMTP credentials are configured in environment
- */
-const isEmailConfigured = () => {
-    const user = process.env.SMTP_USER || process.env.EMAIL_USER;
-    const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS;
-    return Boolean(user && user.trim() && pass && pass.trim());
-};
+const isEmailConfigured = () => Boolean(
+    process.env.BREVO_API_KEY?.trim() && process.env.BREVO_SENDER_EMAIL?.trim()
+);
 
-/**
- * Cleanly format and sanitize sender address for RFC 5322 compliance
- */
-const getSenderAddress = () => {
-    const rawFrom = process.env.EMAIL_FROM;
-    const user = process.env.SMTP_USER || process.env.EMAIL_USER || '';
+const getSenderAddress = () => ({
+    name: process.env.BREVO_SENDER_NAME?.trim() || 'NeoFlow',
+    email: process.env.BREVO_SENDER_EMAIL?.trim()
+});
 
-    if (!rawFrom || !rawFrom.trim()) {
-        return `"NeoFlow" <${user}>`;
-    }
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
 
-    const trimmed = rawFrom.trim();
-
-    // Check if format is "Name <address@domain.com>" or Name <address@domain.com>
-    const match = trimmed.match(/^(?:"?([^"<]+)"?\s*)?<([^>]+)>$/);
-    if (match) {
-        const displayName = (match[1] || 'NeoFlow').trim();
-        const emailAddress = match[2].trim();
-        return `"${displayName}" <${emailAddress}>`;
-    }
-
-    // If format is bare email like name@domain.com
-    if (trimmed.includes('@') && !trimmed.includes('<')) {
-        return `"NeoFlow" <${trimmed}>`;
-    }
-
-    return trimmed;
-};
-
-/**
- * Create and return a Nodemailer transporter based on environment variables
- */
+// Compatibility adapter: sends mail over HTTPS instead of SMTP.
 const createTransporter = () => {
-    const user = (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
-    const rawPass = process.env.SMTP_PASS || process.env.EMAIL_PASS || '';
-
-    if (!user || !rawPass) {
-        return null;
-    }
-
-    // Google App Passwords are 16 characters often formatted with spaces (e.g. "xxxx xxxx xxxx xxxx")
-    // Stripping spaces ensures clean SMTP authentication
-    const pass = rawPass.replace(/\s+/g, '');
-
-    const host = process.env.SMTP_HOST || 'smtp.gmail.com';
-    const port = parseInt(process.env.SMTP_PORT || '587', 10);
-    const secure = process.env.SMTP_SECURE === 'true' || port === 465;
-
-    return nodemailer.createTransport({
-        host,
-        port,
-        secure,
-        auth: {
-            user,
-            pass,
-        },
-        connectionTimeout: 15000, // 15 seconds
-        greetingTimeout: 10000,   // 10 seconds
-        socketTimeout: 20000,     // 20 seconds
-        tls: {
-            rejectUnauthorized: process.env.NODE_ENV === 'production',
-        },
-    });
+    if (!isEmailConfigured()) return null;
+    return {
+        sendMail: async (mail) => {
+            const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+                method: 'POST',
+                headers: {
+                    'api-key': process.env.BREVO_API_KEY.trim(),
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    sender: getSenderAddress(),
+                    to: [{ email: mail.to }],
+                    subject: mail.subject,
+                    textContent: mail.text,
+                    htmlContent: mail.html
+                }),
+                signal: AbortSignal.timeout(20000)
+            });
+            if (!response.ok) {
+                throw new Error(`Brevo email API returned HTTP ${response.status}`);
+            }
+            return await response.json();
+        }
+    };
 };
 
-/**
- * Verify SMTP connection and authentication
- */
-const verifyTransporter = async () => {
-    if (!isEmailConfigured()) {
-        return {
-            configured: false,
-            message: 'SMTP credentials not found in backend/.env',
-        };
-    }
+// A restricted sending key may not have account-read permissions.
+// Configuration is checked here; actual delivery must be tested separately.
+const verifyTransporter = async () => ({
+    configured: isEmailConfigured(),
+    verified: false,
+    error: isEmailConfigured()
+        ? 'Brevo HTTPS configured; send a test email to verify delivery.'
+        : 'Brevo credentials missing.'
+});
 
-    const transporter = createTransporter();
-    if (!transporter) {
-        return {
-            configured: false,
-            message: 'Unable to initialize Nodemailer transporter',
-        };
-    }
-
-    try {
-        await transporter.verify();
-        return {
-            configured: true,
-            verified: true,
-            host: process.env.SMTP_HOST || 'smtp.gmail.com',
-            port: process.env.SMTP_PORT || '587',
-            user: (process.env.SMTP_USER || process.env.EMAIL_USER || '').replace(/(?<=^.{3}).(?=.*@)/g, '*'),
-            message: 'SMTP server is ready to deliver emails',
-        };
-    } catch (err) {
-        return {
-            configured: true,
-            verified: false,
-            error: err.message,
-            code: err.code,
-            response: err.response,
-        };
-    }
-};
-
-/**
- * Safe email masking helper for logging (never exposes full private email or secrets)
- */
 const maskEmail = (email) => {
     if (!email || !email.includes('@')) return '***';
     const [local, domain] = email.split('@');
@@ -298,7 +230,7 @@ const getBrandedEmailHtml = ({ title, preheader, bodyContent, otpCode, footerTex
  */
 const sendVerificationEmail = async (toEmail, name, otp) => {
     if (!isEmailConfigured()) {
-        const errorMsg = 'SMTP credentials not configured. Please set SMTP_USER and SMTP_PASS in backend/.env to send real emails.';
+        const errorMsg = 'Brevo credentials not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL.';
         console.error(`[NeoFlow Email Error] ${errorMsg}`);
         const err = new Error(errorMsg);
         err.isConfigError = true;
@@ -308,7 +240,7 @@ const sendVerificationEmail = async (toEmail, name, otp) => {
     const transporter = createTransporter();
     const fromAddress = getSenderAddress();
 
-    const firstName = name ? name.split(' ')[0] : 'there';
+    const firstName = escapeHtml(name ? name.split(' ')[0] : 'there');
     const title = `Welcome to NeoFlow, ${firstName}!`;
     const preheader = `Your NeoFlow verification code is ${otp}. Valid for 10 minutes.`;
     const bodyContent = `
@@ -336,7 +268,7 @@ const sendVerificationEmail = async (toEmail, name, otp) => {
 
     try {
         const info = await transporter.sendMail(mailOptions);
-        console.log(`[NeoFlow Email] Verification email successfully delivered to ${maskEmail(toEmail)} (Message ID: ${info.messageId})`);
+        console.log(`[NeoFlow Email] Verification email accepted by Brevo for ${maskEmail(toEmail)} (Message ID: ${info.messageId})`);
         return { success: true, messageId: info.messageId };
     } catch (error) {
         console.error(`[NeoFlow Email Error] Delivery failed to ${maskEmail(toEmail)}: ${error.message}`);
@@ -349,7 +281,7 @@ const sendVerificationEmail = async (toEmail, name, otp) => {
  */
 const sendPasswordResetEmail = async (toEmail, name, otp) => {
     if (!isEmailConfigured()) {
-        const errorMsg = 'SMTP credentials not configured. Please set SMTP_USER and SMTP_PASS in backend/.env to send real emails.';
+        const errorMsg = 'Brevo credentials not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL.';
         console.error(`[NeoFlow Email Error] ${errorMsg}`);
         const err = new Error(errorMsg);
         err.isConfigError = true;
@@ -359,7 +291,7 @@ const sendPasswordResetEmail = async (toEmail, name, otp) => {
     const transporter = createTransporter();
     const fromAddress = getSenderAddress();
 
-    const firstName = name ? name.split(' ')[0] : 'there';
+    const firstName = escapeHtml(name ? name.split(' ')[0] : 'there');
     const title = `Reset your NeoFlow password`;
     const preheader = `Your NeoFlow password reset code is ${otp}. Valid for 10 minutes.`;
     const bodyContent = `
@@ -387,7 +319,7 @@ const sendPasswordResetEmail = async (toEmail, name, otp) => {
 
     try {
         const info = await transporter.sendMail(mailOptions);
-        console.log(`[NeoFlow Email] Password reset email successfully delivered to ${maskEmail(toEmail)} (Message ID: ${info.messageId})`);
+        console.log(`[NeoFlow Email] Password reset email accepted by Brevo for ${maskEmail(toEmail)} (Message ID: ${info.messageId})`);
         return { success: true, messageId: info.messageId };
     } catch (error) {
         console.error(`[NeoFlow Email Error] Reset email delivery failed to ${maskEmail(toEmail)}: ${error.message}`);

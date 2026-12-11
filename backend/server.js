@@ -3,6 +3,7 @@ const path = require('path');
 const dotenv = require('dotenv');
 const connectDB = require('./config/db');
 const { errorHandler } = require('./middleware/errorMiddleware');
+const cors = require('cors');
 
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, '.env') });
@@ -13,9 +14,6 @@ connectDB();
 const app = express();
 
 // CORS middleware
-// CORS middleware
-const cors = require("cors");
-
 app.use(cors({
     origin: [
         "http://localhost:5173",
@@ -47,19 +45,19 @@ const PORT = process.env.PORT || 5001;
 
 const { isEmailConfigured, verifyTransporter } = require('./utils/emailService');
 
+// Start server
 app.listen(PORT, async () => {
     console.log(`Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+
     if (!isEmailConfigured()) {
-        console.log('[NeoFlow] SMTP email credentials are not configured in .env.');
-        console.log('[NeoFlow] To enable real verification emails, configure SMTP_USER and SMTP_PASS (see .env.example).');
+        console.warn('[NeoFlow] Brevo email credentials are not configured.');
     } else {
-        const smtpStatus = await verifyTransporter();
-        if (smtpStatus.verified) {
-            console.log(`[NeoFlow] SMTP verified successfully (${smtpStatus.host}:${smtpStatus.port}). Ready to deliver emails.`);
+        const emailStatus = await verifyTransporter();
+
+        if (emailStatus.verified) {
+            console.log('[NeoFlow] Brevo API verified successfully.');
         } else {
-            console.warn(`[NeoFlow Warning] SMTP verification failed: ${smtpStatus.error}`);
+            console.warn(`[NeoFlow] Brevo verification failed: ${emailStatus.error}`);
         }
     }
 });
-
-// Force nodemon restart
