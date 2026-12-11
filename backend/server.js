@@ -13,12 +13,16 @@ connectDB();
 const app = express();
 
 // CORS middleware
-const cors = require("cors")
+// CORS middleware
+const cors = require("cors");
 
 app.use(cors({
-    origin: "http://localhost:5173",
+    origin: [
+        "http://localhost:5173",
+        "https://neo-flow-1.vercel.app"
+    ],
     credentials: true
-}))
+}));
 
 // Body parser
 app.use(express.json());
